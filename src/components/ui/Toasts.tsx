@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
+import { useViewerStore } from '../../store/viewerStore'
 import { cx } from './index'
 
 const ICONS = {
@@ -19,10 +20,19 @@ const TONES = {
 export function Toasts() {
   const toasts = useUIStore((s) => s.toasts)
   const dismiss = useUIStore((s) => s.dismissToast)
+  const mode = useViewerStore((s) => s.mode)
   if (!toasts.length) return null
 
+  // In AR the bottom of the screen belongs to the move/rotate/scale panel, so
+  // toasts move to the top and never swallow a tap on Exit/Delete/✓.
   return (
-    <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[70] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:items-end">
+    <div
+      className={
+        mode === 'ar'
+          ? 'pointer-events-none fixed inset-x-3 top-3 z-[70] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-4 sm:items-end'
+          : 'pointer-events-none fixed inset-x-3 bottom-3 z-[70] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:items-end'
+      }
+    >
       {toasts.map((toast) => (
         <div
           key={toast.id}

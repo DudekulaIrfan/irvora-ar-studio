@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { Copy, Eye, EyeOff, Layers, Lock, Trash2, Unlock } from 'lucide-react'
 import { useModelStore } from '../../store/modelStore'
 import { useUIStore } from '../../store/uiStore'
 import { formatBytes } from '../../utils/format'
 import { effectiveSize } from '../../utils/units'
+import { persistDuplicate } from '../../services/persistence'
 import { cx } from '../ui'
 
 export function ModelLibrary({ onSelect }: { onSelect?: () => void }) {
@@ -13,6 +15,20 @@ export function ModelLibrary({ onSelect }: { onSelect?: () => void }) {
   const duplicateModel = useModelStore((s) => s.duplicateModel)
   const updateModel = useModelStore((s) => s.updateModel)
   const toast = useUIStore((s) => s.toast)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
+
+  const duplicate = (id: string) => {
+    const clone = duplicateModel(id)
+    if (!clone) {
+      toast({ kind: 'error', title: 'Could not duplicate', description: 'The original files are no longer available.' })
+      return
+    }
+    void persistDuplicate(id, clone).then((ok) => {
+      if (!ok) {
+        toast({ kind: 'warn', title: 'Copy is session-only', description: 'The duplicate could not be written to local storage.' })
+      }
+    })
+  }
 
   if (!models.length) {
     return (
@@ -92,7 +108,7 @@ export function ModelLibrary({ onSelect }: { onSelect?: () => void }) {
                   aria-label="Duplicate model"
                   onClick={(e) => {
                     e.stopPropagation()
-                    duplicateModel(model.id)
+                    duplicate(model.id)
                   }}
                   className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white"
                 >
@@ -104,8 +120,7 @@ export function ModelLibrary({ onSelect }: { onSelect?: () => void }) {
                   aria-label="Delete model"
                   onClick={(e) => {
                     e.stopPropagation()
-                    removeModel(model.id)
-                    toast({ kind: 'info', title: 'Model removed', description: model.name })
+                    setConfirmId(model.id)
                   }}
                   className="rounded p-1 text-slate-400 hover:bg-red-500/20 hover:text-red-300"
                 >
@@ -113,6 +128,27 @@ export function ModelLibrary({ onSelect }: { onSelect?: () => void }) {
                 </button>
               </div>
             </div>
+            {confirmId === model.id && (
+              <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-red-400/40 bg-red-500/10 p-2">
+                <p className="flex-1 text-[10px] leading-tight text-red-100">
+                  Delete <b>{model.name}</b> permanently? Its files are removed from this device.
+                </p>
+                <button type="button" className="rounded px-2 py-1 text-[10px] font-semibold text-slate-300 hover:bg-white/10" onClick={() => setConfirmId(null)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="rounded bg-red-500/30 px-2 py-1 text-[10px] font-semibold text-red-100 hover:bg-red-500/40"
+                  onClick={() => {
+                    setConfirmId(null)
+                    removeModel(model.id)
+                    toast({ kind: 'info', title: 'Model deleted', description: `${model.name} and its saved files were removed.` })
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            )}
           </li>
         )
       })}

@@ -66,6 +66,24 @@ function decorateGltf(loader: GLTFLoader): GLTFLoader {
   return loader
 }
 
+/**
+ * Revokes companion URLs only once the LoadingManager has finished every request
+ * (plus a grace tick), with a hard 60 s fallback. Previously this was an
+ * unconditional 15 s timer, which could fire while a slow texture was still
+ * streaming on a phone and silently break the model after a reload.
+ */
+function scheduleRevoke(manager: THREE.LoadingManager, revoke: () => void): void {
+  let done = false
+  const run = () => {
+    if (done) return
+    done = true
+    // One macrotask later so any synchronous texture decode can finish.
+    setTimeout(revoke, 1000)
+  }
+  manager.onLoad = () => run()
+  setTimeout(run, 60_000)
+}
+
 /** Builds a blob-URL map for companion files (MTL, textures, .bin) plus a URL resolver. */
 function buildResourceMap(files: File[]): { manager: THREE.LoadingManager; revoke: () => void } {
   const manager = new THREE.LoadingManager()
@@ -226,8 +244,7 @@ export async function loadModelFromFiles(files: File[], onProgress?: (p: LoadPro
     const asset = finaliseModel(object, { animations })
     return asset
   } finally {
-    // Keep blob URLs alive while textures stream in, then release on next tick.
-    setTimeout(revoke, 15_000)
+    scheduleRevoke(manager, revoke)
   }
 }
 
@@ -235,7 +252,7 @@ export async function loadModelFromFiles(files: File[], onProgress?: (p: LoadPro
 export async function loadModelFromUrl(
   url: string,
   opts: { usdzUrl?: string; onProgress?: (p: LoadProgress) => void } = {},
-): Promise<{ asset: ModelAsset; size: number; format: ModelFormat }> {
+): Promise<{ asset: ModelAsset; size: number; format: ModelFormat; file: File }> {
   const format = formatOfFile(url)
   if (!format || format === 'USDZ') {
     throw new ModelLoadError(`Cannot preview this URL as a 3D model (${url}).`)
@@ -248,7 +265,7 @@ export async function loadModelFromUrl(
   asset.url = new URL(url, window.location.href).href
   asset.usdzUrl = opts.usdzUrl ? new URL(opts.usdzUrl, window.location.href).href : undefined
   asset.source = 'sample'
-  return { asset, size: buffer.byteLength, format }
+  return { asset, size: buffer.byteLength, format, file: blob }
 }
 
 export function describeLoadError(error: unknown): { title: string; hint?: string } {

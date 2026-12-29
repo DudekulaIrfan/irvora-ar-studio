@@ -1,11 +1,19 @@
 import * as THREE from 'three'
 import type { ModelRecord, Vec3 } from '../types'
 import { appliedScale } from '../utils/units'
-import { cloneModel, disposeObject } from '../utils/modelDimensions'
+import { cloneModel } from '../utils/modelDimensions'
+import { disposeClone } from '../services/storage/assetRepository'
 
 export type ARInteractionMode = 'move' | 'rotate' | 'scale'
 /** Which engine is driving the AR view. */
 export type AREngine = 'webxr' | 'camera'
+
+/**
+ * Explicit AR lifecycle. Every transition is guarded so a double tap on the tick
+ * button, a browser-initiated `session.end()` and a React unmount can never run
+ * the teardown twice (that race produced the blank screen after exiting AR).
+ */
+export type ARLifecycleState = 'IDLE' | 'STARTING' | 'ACTIVE' | 'EXITING' | 'RESTORING_3D' | 'FAILED'
 export type ARMode = 'scan' | 'edit'
 
 export interface ARTransformState {
@@ -175,6 +183,12 @@ export class ARManager {
   private aimNdc = new THREE.Vector2(0, -0.05)
   private hasAim = false
   private hitTestTimer?: number
+  private lifecycleState: ARLifecycleState = 'IDLE'
+  private teardown: Promise<void> | null = null
+  private endNotified = false
+  /** false as soon as an exit starts — no new placements / gestures are accepted */
+  private acceptingInput = true
+  private listeners = new Set<(state: ARLifecycleState) => void>()
   private hasDomOverlay = false
   private pointers = new Map<number, { x: number; y: number }>()
   private gesture: {
@@ -216,6 +230,37 @@ export class ARManager {
 
   get currentEngine(): AREngine {
     return this.engine
+  }
+
+  get lifecycle(): ARLifecycleState {
+    return this.lifecycleState
+  }
+
+  /** Freezes all AR interaction (used the moment the tick button is pressed). */
+  setAcceptingInput(accepting: boolean) {
+    this.acceptingInput = accepting
+    if (!accepting) {
+      this.pointers.clear()
+      this.ignoredPointers.clear()
+      this.gesture.mode = 'none'
+    }
+  }
+
+  onLifecycle(listener: (state: ARLifecycleState) => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  private setLifecycle(state: ARLifecycleState) {
+    if (this.lifecycleState === state) return
+    this.lifecycleState = state
+    for (const listener of this.listeners) {
+      try {
+        listener(state)
+      } catch (error) {
+        console.warn('[AR Studio] lifecycle listener failed:', error)
+      }
+    }
   }
 
   /** True when this browser exposes WebXR at all (synchronous feature probe). */
@@ -272,6 +317,7 @@ export class ARManager {
     this.callbacks = callbacks
     this.engine = 'webxr'
     this.cameraMode = false
+    this.beginSession()
 
     // ---- session -----------------------------------------------------------
     // `pendingSession` was created inside the tap handler; without it we still
@@ -323,7 +369,29 @@ export class ARManager {
     this.running = true
 
     renderer.setAnimationLoop(this.onFrame)
+    this.setLifecycle('ACTIVE')
     this.callbacks.onStatus?.({ phase: 'scanning', hint: 'Slowly move your phone to scan the floor or a flat surface.' })
+  }
+
+  /** Resets the per-session guards. Safe to call before every start. */
+  private beginSession() {
+    this.teardown = null
+    this.endNotified = false
+    this.acceptingInput = true
+    this.running = true
+    this.setLifecycle('STARTING')
+  }
+
+  /** Fires `onEnd` exactly once per session, no matter who ended it. */
+  private notifyEnd() {
+    if (this.endNotified) return
+    this.endNotified = true
+    this.setLifecycle('RESTORING_3D')
+    try {
+      this.callbacks.onEnd?.()
+    } finally {
+      this.setLifecycle('IDLE')
+    }
   }
 
   private async requestAnyReferenceSpace(session: XRSession, types: string[]): Promise<XRReferenceSpace | null> {
@@ -380,6 +448,7 @@ export class ARManager {
     this.callbacks = callbacks
     this.engine = 'camera'
     this.cameraMode = true
+    this.beginSession()
     this.stream = stream
 
     // ---- video layer (behind the transparent WebGL canvas) -----------------
@@ -431,6 +500,7 @@ export class ARManager {
     this.emitAim()
 
     renderer.setAnimationLoop(this.onCameraFrame)
+    this.setLifecycle('ACTIVE')
     this.updateAim()
     this.callbacks.onStatus?.({
       engine: 'camera',
@@ -751,6 +821,11 @@ export class ARManager {
     })
   }
 
+  /** Which model record the selected AR placement came from (for explicit sync). */
+  getSelectedPlacementRecordId(): string | null {
+    return this.placements.find((p) => p.id === this.selectedPlacement)?.recordId ?? null
+  }
+
   /** Current transform of the selected placement, for the on-screen controls. */
   getSelectedTransform(): ARTransformState | null {
     const placement = this.placements.find((p) => p.id === this.selectedPlacement)
@@ -838,7 +913,9 @@ export class ARManager {
     if (!placement) return false
     this.scene.remove(placement.object)
     this.scene.remove(placement.blob)
-    disposeObject(placement.object)
+    // Placement objects are clones that share geometry/materials with the model
+    // asset — detach them without freeing the shared buffers.
+    disposeClone(placement.object)
     placement.blob.geometry.dispose()
     ;(placement.blob.material as THREE.Material).dispose()
     placement.anchorSpace?.delete?.()
@@ -950,6 +1027,7 @@ export class ARManager {
   }
 
   private onPointerDown = (event: PointerEvent) => {
+    if (!this.acceptingInput) return
     if (this.isControlTarget(event)) {
       this.ignoredPointers.add(event.pointerId)
       return
@@ -1069,6 +1147,7 @@ export class ARManager {
 
   private onPointerUp = (event: PointerEvent) => {
     if (this.ignoredPointers.delete(event.pointerId)) return
+    if (!this.acceptingInput) return
     const wasSingle = this.pointers.size === 1
     this.pointers.delete(event.pointerId)
     const duration = performance.now() - this.gesture.startedAt
@@ -1120,29 +1199,36 @@ export class ARManager {
   }
 
   private onSessionEnd = () => {
+    // Browser ended the session (screen lock, permission revoke, tab switch).
     this.cleanup()
-    this.callbacks.onEnd?.()
+    this.notifyEnd()
   }
 
+  /**
+   * Ends the AR session. Idempotent: concurrent / repeated calls share one
+   * teardown promise, and `onEnd` is emitted exactly once.
+   */
   async end(): Promise<void> {
-    if (this.cameraMode) {
-      this.cleanup()
-      this.callbacks.onEnd?.()
-      return
-    }
-    // No live session (start failed or already ended) — just restore the viewer.
-    if (!this.session) {
-      if (this.running) this.cleanup()
-      this.callbacks.onEnd?.()
-      return
-    }
-    try {
-      await this.session.end()
-    } catch (err) {
-      console.warn('[AR Studio] session.end() failed:', err)
-      this.cleanup()
-      this.callbacks.onEnd?.()
-    }
+    if (this.teardown) return this.teardown
+    this.setLifecycle('EXITING')
+
+    this.teardown = (async () => {
+      try {
+        if (this.session) {
+          // Removing our own listener first means session.end() cannot re-enter
+          // cleanup() through onSessionEnd while we are tearing down.
+          this.session.removeEventListener('end', this.onSessionEnd)
+          await this.session.end()
+        }
+      } catch (error) {
+        console.warn('[AR Studio] session.end() failed — cleaning up locally:', error)
+      } finally {
+        this.cleanup()
+        this.notifyEnd()
+      }
+    })()
+
+    return this.teardown
   }
 
   private cleanup() {
@@ -1175,7 +1261,7 @@ export class ARManager {
     this.hitTestSourceRequested = false
     this.mixers = []
     for (const placement of this.placements) {
-      disposeObject(placement.object)
+      disposeClone(placement.object)
       placement.blob.geometry.dispose()
       ;(placement.blob.material as THREE.Material).dispose()
       placement.anchorSpace?.delete?.()
@@ -1201,6 +1287,7 @@ export class ARManager {
     this.placementArmed = true
     this.selectedPlacement = null
     this.lastPlacedAt = 0
+    this.acceptingInput = true
   }
 
   get debugInfo() {

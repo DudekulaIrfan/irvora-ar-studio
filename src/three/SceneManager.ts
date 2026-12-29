@@ -7,6 +7,7 @@ import { useViewerStore } from '../store/viewerStore'
 import type { EnvPreset, ModelRecord, Vec3 } from '../types'
 import { appliedScale } from '../utils/units'
 import { cloneModel, disposeObject } from '../utils/modelDimensions'
+import { disposeClone } from '../services/storage/assetRepository'
 
 const EPS = 1e-4
 const near = (a: number, b: number) => Math.abs(a - b) < EPS
@@ -170,8 +171,70 @@ export class SceneManager {
 
     this.applyViewerOptions(useViewerStore.getState())
     this.connectStores()
+
+    canvas.addEventListener('webglcontextlost', this.onContextLost, false)
+    canvas.addEventListener('webglcontextrestored', this.onContextRestored, false)
+
     this.renderer.setAnimationLoop(this.animate)
+    this.loopRunning = true
     return this
+  }
+
+  // ------------------------------------------------------- context recovery
+
+  private contextLost = false
+  private loopRunning = false
+
+  private onContextLost = (event: Event) => {
+    event.preventDefault()
+    this.contextLost = true
+    console.warn('[AR Studio] WebGL context lost — waiting for the browser to restore it.')
+    useViewerStore.getState().set('rendererLost', true)
+  }
+
+  private onContextRestored = () => {
+    this.contextLost = false
+    console.warn('[AR Studio] WebGL context restored — rebuilding the render loop.')
+    useViewerStore.getState().set('rendererLost', false)
+    this.renderOnce()
+    this.resume()
+  }
+
+  /** True when the viewer can actually draw right now. */
+  isHealthy(): boolean {
+    const renderer = this.renderer
+    if (!renderer) return false
+    const gl = renderer.getContext()
+    if (!gl || gl.isContextLost()) return false
+    const canvas = renderer.domElement
+    return canvas.width > 0 && canvas.height > 0
+  }
+
+  /** Renders one frame synchronously (used before/after mode switches). */
+  renderOnce(): boolean {
+    if (!this.isHealthy()) return false
+    try {
+      this.controls.update()
+      this.renderer.render(this.scene, this.activeCamera)
+      return true
+    } catch (error) {
+      console.error('[AR Studio] Render failed:', error)
+      return false
+    }
+  }
+
+  /**
+   * Last-resort recovery used by the AR exit path and the error screen: make sure
+   * the loop is running, the canvas is sized and a frame is actually drawn.
+   */
+  recover(): boolean {
+    if (!this.renderer) return false
+    this.resize()
+    this.syncModels(useModelStore.getState().models)
+    this.setActive(useModelStore.getState().activeId)
+    const drew = this.renderOnce()
+    this.resume()
+    return drew
   }
 
   // ---------------------------------------------------------------- store sync
@@ -297,8 +360,10 @@ export class SceneManager {
 
     for (const [id, object] of [...this.objects]) {
       if (seen.has(id)) continue
-      this.contentRoot.remove(object)
-      disposeObject(object)
+      // The instance only *shares* geometry/materials with the model asset, so it
+      // must be detached with disposeClone() — disposing shared buffers is what
+      // used to make models disappear after returning from AR.
+      disposeClone(object)
       this.objects.delete(id)
     }
     this.models.forEach((_v, key) => {
@@ -580,13 +645,33 @@ export class SceneManager {
   /** Stop the render loop (used while an immersive AR session owns the GPU). */
   pause() {
     this.renderer?.setAnimationLoop(null)
+    this.loopRunning = false
   }
 
+  /**
+   * Restarts the viewer loop. Idempotent: calling it twice never produces two
+   * loops, which is one of the ways the old build ended up with a black canvas.
+   */
   resume() {
-    if (this.renderer && !this.renderer.xr.isPresenting) this.renderer.setAnimationLoop(this.animate)
+    if (!this.renderer) return
+    if (this.renderer.xr.isPresenting) return
+    if (this.loopRunning) {
+      this.renderer.setAnimationLoop(this.animate)
+      return
+    }
+    this.lastFrameTime = performance.now()
+    this.renderer.setAnimationLoop(this.animate)
+    this.loopRunning = true
+    // A frame right away so the canvas is never blank between modes.
+    this.renderOnce()
+  }
+
+  get loopIsRunning() {
+    return this.loopRunning
   }
 
   private animate = () => {
+    if (this.contextLost) return
     const now = performance.now()
     const delta = Math.min((now - this.lastFrameTime) / 1000, 0.1)
     this.lastFrameTime = now
@@ -603,6 +688,8 @@ export class SceneManager {
     const canvas = this.renderer?.domElement
     canvas?.removeEventListener('pointerdown', this.onPointerDown)
     canvas?.removeEventListener('pointerup', this.onPointerUp)
+    canvas?.removeEventListener('webglcontextlost', this.onContextLost)
+    canvas?.removeEventListener('webglcontextrestored', this.onContextRestored)
     this.transformControls?.dispose()
     this.controls?.dispose()
     for (const object of this.objects.values()) disposeObject(object)

@@ -17,6 +17,10 @@ interface ModelState {
   past: TransformSnapshot[]
   future: TransformSnapshot[]
   addModel: (data: { name: string; format: ModelRecord['format']; fileSize: number; unit: Unit; asset: ModelAsset; realScale?: number }) => ModelRecord
+  /** Inserts a fully-formed record (used when rebuilding the library from IndexedDB). */
+  addRestoredModel: (record: ModelRecord) => void
+  /** Restores records in one shot without triggering per-record undo entries. */
+  replaceModels: (records: ModelRecord[], activeId: string | null) => void
   removeModel: (id: string) => void
   duplicateModel: (id: string) => ModelRecord | null
   setActive: (id: string | null) => void
@@ -82,6 +86,15 @@ export const useModelStore = create<ModelState>((set, get) => ({
     set((state) => ({ models: [...state.models, record], activeId: record.id }))
     return record
   },
+
+  addRestoredModel: (record) =>
+    set((state) => {
+      if (state.models.some((m) => m.id === record.id)) return state
+      return { models: [...state.models, record], activeId: state.activeId ?? record.id }
+    }),
+
+  replaceModels: (records, activeId) =>
+    set({ models: records, activeId: activeId ?? records[records.length - 1]?.id ?? null, past: [], future: [] }),
 
   removeModel: (id) =>
     set((state) => {

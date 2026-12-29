@@ -14,6 +14,7 @@ import {
   Rotate3d,
   RotateCcw,
   RotateCw,
+  Save,
   ScanLine,
   Scaling,
   Smartphone,
@@ -28,6 +29,7 @@ import { useARStore } from '../../store/arStore'
 import { useUIStore } from '../../store/uiStore'
 import { useViewerStore } from '../../store/viewerStore'
 import { absoluteUrl, buildSceneViewerIntent, getDeviceInfo } from '../../services/arService'
+import { flushPersistence } from '../../services/persistence'
 import { isPublicUrl, type DeviceInfo } from '../../utils/device'
 import { cx, Spinner } from '../ui'
 
@@ -124,17 +126,43 @@ export function ARViewer() {
       return
     }
     return () => {
-      // Leaving the layer must always release the camera / XR session.
-      if (arManager.isRunning) arManager.end()
-      sceneManager.resume()
+      // Leaving the layer must always release the camera / XR session. end() is
+      // idempotent, so an exit race with the unmount cannot double-tear-down.
+      if (arManager.isRunning) void arManager.end()
+      sceneManager.recover()
     }
   }, [preview])
 
+  /**
+   * The one and only exit path (tick button, Exit AR, hardware back, session end).
+   * Guarded so repeated taps are ignored, and it never touches the model library.
+   */
+  const exitInFlight = useRef(false)
   const exit = useCallback(async () => {
-    await arManager.end()
-    sceneManager.resume()
-    useViewerStore.getState().setMode('3d')
-    useARStore.getState().reset()
+    if (exitInFlight.current) return
+    exitInFlight.current = true
+    try {
+      arManager.setAcceptingInput(false) // 1. stop new AR interactions
+      await arManager.end() // 2-9. end session, listeners, hit-test, camera, AR clones
+      void flushPersistence() // make sure pending transform edits are on disk
+      // 10-11. ARManager.onEnd already switched the mode; make sure the viewer
+      // loop is alive and actually drew a frame.
+      const healthy = sceneManager.recover()
+      if (!healthy) {
+        useUIStore.getState().toast({
+          kind: 'warn',
+          title: 'Viewer is recovering',
+          description: 'The graphics context was re-created. If the canvas stays blank, press “Retry viewer”.',
+        })
+      }
+    } catch (error) {
+      console.error('[AR Studio] AR exit failed:', error)
+      // Never leave the user on a black overlay: force the 3D mode back.
+      useViewerStore.getState().setMode('3d')
+      sceneManager.recover()
+    } finally {
+      exitInFlight.current = false
+    }
   }, [])
 
   const makeCallbacks = () => ({
@@ -163,9 +191,12 @@ export function ARViewer() {
       toast({ kind: 'error', title: message, description: hintText })
     },
     onEnd: () => {
-      sceneManager.resume()
+      // AR is over (by us or by the browser). Restore the 3D viewer without
+      // touching the model library, then verify a frame was drawn.
       useViewerStore.getState().setMode('3d')
       useARStore.getState().reset()
+      const drawn = sceneManager.recover()
+      if (!drawn) console.warn('[AR Studio] Viewer health check failed after AR exit — recovery screen armed.')
     },
   })
 
@@ -186,6 +217,8 @@ export function ARViewer() {
     setLocalError(null)
     setEngine('webxr')
     setStep('starting')
+    // Persist any pending transform edits before the AR layer takes over.
+    void flushPersistence()
 
     let pendingSession: Promise<XRSession>
     try {
@@ -233,6 +266,7 @@ export function ARViewer() {
     setLocalError(null)
     setEngine('camera')
     setStep('starting')
+    void flushPersistence()
     sceneManager.pause()
     try {
       await arManager.startCamera({
@@ -317,6 +351,23 @@ export function ARViewer() {
   const nudge = (dx: number, dz: number) => {
     if (preview) return
     arManager.nudgeSelected(dx, dz)
+  }
+  /**
+   * Copies the AR size + facing back into the saved 3D record. Deliberately
+   * explicit (a button, not an automatic write): the room placement and the 3D
+   * scene are different spaces, so silently overwriting the model would surprise.
+   */
+  const applyArSizeToModel = () => {
+    if (preview) return
+    const recordId = arManager.getSelectedPlacementRecordId()
+    const t = arManager.getSelectedTransform()
+    if (!recordId || !t) return
+    const yawRadians = (t.yaw * Math.PI) / 180
+    useModelStore.getState().updateModel(recordId, {
+      scale: [t.scale, t.scale, t.scale],
+      rotation: [0, yawRadians, 0],
+    })
+    toast({ kind: 'success', title: 'Saved to the 3D model', description: `Size ${t.scale.toFixed(2)}× · facing ${Math.round(t.yaw)}° — it will be restored next time.` })
   }
 
   const webxrReady = Boolean(device?.nativeAR)
@@ -808,6 +859,15 @@ export function ARViewer() {
                   className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-red-400/40 bg-red-500/20 py-2 text-[11px] font-semibold text-red-200 active:bg-red-500/30"
                 >
                   <Trash2 size={12} /> Delete
+                </button>
+                <button
+                  type="button"
+                  aria-label="Copy AR size to the 3D model"
+                  title="Copy this size and facing to the saved 3D model"
+                  onClick={applyArSizeToModel}
+                  className="grid w-10 place-items-center rounded-lg bg-white/10 text-white active:bg-white/20"
+                >
+                  <Save size={13} />
                 </button>
                 <button
                   type="button"

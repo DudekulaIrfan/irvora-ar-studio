@@ -97,6 +97,16 @@
   </div>
 
   <div class="card">
+    <h2>Models are saved on your phone</h2>
+    <ol>
+      <li>Every upload is written to <b>IndexedDB</b> on this device before you see “saved”.</li>
+      <li>Reload, close the app, or come back tomorrow — the library, thumbnails and each model's position/rotation/scale are restored automatically.</li>
+      <li>Open <b>Local storage</b> in the header for usage, <b>Export all (ZIP)</b> and <b>Import backup</b>.</li>
+      <li>Nothing is uploaded to a server. Browser storage can still be evicted (low disk, “clear browsing data”, private mode, iOS after long disuse) — export a ZIP for anything important.</li>
+    </ol>
+  </div>
+
+  <div class="card">
     <h2>Which engine should I choose?</h2>
     <ol>
       <li><b>In-page AR (best)</b> — real WebXR. Android Chrome with ARCore only. True surface detection and the model is anchored in the room while you walk.</li>
@@ -110,6 +120,7 @@
     <h2>Honest limits</h2>
     <ol>
       <li>Real hit-testing, anchoring and the edit panel have <b>not</b> been executed on a physical ARCore/iOS device in this environment. Camera mode <b>was</b> executed end-to-end here with a fake camera device (placement, rotate, scale, delete, release-on-exit); WebXR itself still needs your phone.</li>
+      <li>Persistence was verified in a real Chromium browser (import → reload → restore, AR exit ×4, ZIP backup round-trip). <b>iOS Safari and a physical Android phone were not available here</b>, so on-device storage eviction behaviour and WebXR anchoring still need your device.</li>
       <li><b>Camera mode is not WebXR</b> — there is no surface detection or anchoring, and the UI says so on every screen. It exists so iPhone and non-ARCore browsers are not a dead end.</li>
       <li>The Vercel deployment serves the same commit as the workspace build (asset hash <code>index-Cy7zHHZ0.js</code>).</li>
       <li>Models stay in your browser tab; nothing is uploaded anywhere.</li>

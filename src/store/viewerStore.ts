@@ -15,6 +15,8 @@ interface ViewerState {
   background: BackgroundMode
   cameraType: 'perspective' | 'orthographic'
   fullscreen: boolean
+  /** true when the WebGL context was lost and has not been restored yet */
+  rendererLost: boolean
   setMode: (mode: '3d' | 'ar') => void
   set: <K extends keyof ViewerState>(key: K, value: ViewerState[K]) => void
   toggle: (key: 'gizmo' | 'grid' | 'axes' | 'wireframe' | 'shadows' | 'autoRotate' | 'fullscreen') => void
@@ -34,6 +36,7 @@ export const useViewerStore = create<ViewerState>((set) => ({
   background: 'studio',
   cameraType: 'perspective',
   fullscreen: false,
+  rendererLost: false,
   setMode: (mode) => set({ mode }),
   set: (key, value) => set({ [key]: value } as Partial<ViewerState>),
   toggle: (key) => set((state) => ({ [key]: !state[key] }) as Partial<ViewerState>),

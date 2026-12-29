@@ -15,6 +15,10 @@ import { ARFallbackSheet } from './components/ARViewer/ARFallbackSheet'
 import { ARViewer } from './components/ARViewer/ARViewer'
 import { MobileToolbar } from './components/MobileToolbar/MobileToolbar'
 import { Toasts } from './components/ui/Toasts'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { StoragePanel } from './components/StoragePanel/StoragePanel'
+import { usePersistentModels } from './hooks/usePersistentModels'
+import { RotateCcw } from 'lucide-react'
 import { Segmented, SectionTitle, Sheet } from './components/ui'
 import { useUIStore } from './store/uiStore'
 import { useViewerStore } from './store/viewerStore'
@@ -44,6 +48,8 @@ export default function App() {
   const hideTutorial = useUIStore((s) => s.hideTutorial)
   const { importFiles } = useModelImport()
   const [dragOver, setDragOver] = useState(false)
+  const { restoring, stage } = usePersistentModels()
+  const rendererLost = useViewerStore((s) => s.rendererLost)
 
   // `?arPreview=scan|edit` renders the AR overlay for UI work without a headset.
   useEffect(() => {
@@ -136,6 +142,7 @@ export default function App() {
 
   return (
     <>
+      <ErrorBoundary>
       <div
         className={`flex h-[100dvh] flex-col overflow-hidden bg-ink-950 ${
           mode === 'ar' ? 'pointer-events-none opacity-0' : ''
@@ -202,6 +209,26 @@ export default function App() {
 
       <MobileToolbar />
 
+      {restoring && (
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center p-3">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-accent/40 bg-ink-900/95 px-3 py-1.5 shadow-panel backdrop-blur">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
+            <span className="text-[11px] font-semibold text-white">{stage}</span>
+          </div>
+        </div>
+      )}
+
+      {rendererLost && (
+        <div className="fixed inset-x-0 top-0 z-50 flex justify-center p-3">
+          <div className="flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-2 backdrop-blur">
+            <span className="text-[11px] font-semibold text-amber-100">Graphics context lost — the browser is restoring it.</span>
+            <button type="button" onClick={() => sceneManager.recover()} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-semibold text-white">
+              <RotateCcw size={10} className="mr-1 inline" /> Retry viewer
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Mobile sheets */}
       <Sheet open={mobileSheet === 'library'} onClose={() => set({ mobileSheet: null })} title="Model library">
         <div className="space-y-3">
@@ -227,6 +254,7 @@ export default function App() {
       </Sheet>
 
       </div>
+      </ErrorBoundary>
 
       {/* AR takeover — sibling of the shell so it keeps its own stacking + opacity */}
       {mode === 'ar' && <ARViewer />}
@@ -237,6 +265,7 @@ export default function App() {
       <DiagnosticsPanel />
       <CompatibilityModal />
       <ARFallbackSheet />
+      <StoragePanel />
       <Toasts />
     </>
   )

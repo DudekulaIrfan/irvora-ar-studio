@@ -283,6 +283,111 @@ Android (WebXR) and iOS (Quick Look) walkthroughs.
 Tunnel back-ups (only alive while the dev sandbox runs): `https://printed-footwear-heavily-surfaces.trycloudflare.com`
 and `https://irvora-ar-studios-ar.loca.lt` (password `136.86.178.250`).
 
+## 0.2 Persistence, storage and stability (v1.2)
+
+### What survives a reload
+
+Uploaded models are written to **IndexedDB** (`irvora-ar-studio`) as the *original
+files*, before the upload is reported as successful. Reopening the app rebuilds the
+three.js assets from those bytes — no re-upload, no re-download.
+
+| Object store | Contents |
+| --- | --- |
+| `models` | manifest: id, name, format, unit, realScale, naturalSize, timestamps, file refs |
+| `modelFiles` | the primary GLB/GLTF/OBJ/STL/PLY/FBX binary as a `Blob` |
+| `modelCompanionFiles` | MTL, `.bin`, textures and an optional USDZ (role-tagged) |
+| `modelMetadata` | triangle/mesh counts, texture flag, public source URL |
+| `modelThumbnails` | the viewer thumbnail (data URL) |
+| `modelConfigurations` | position, rotation, scale, unit, realScale, visible, locked, name |
+
+Source code: `src/services/storage/{database,modelRepository,assetRepository,storageQuota,storageMigration}.ts`,
+`src/services/persistence.ts`, `src/hooks/usePersistentModels.ts`.
+
+### Saving behaviour
+
+* Uploads and samples are stored **before** the success toast (`Saving…` → `Saved locally`).
+* Transform edits are debounced (600 ms) into `modelConfigurations`; thumbnails are
+  written when they change; deletions remove every row for that model in one transaction.
+* Pending writes are flushed on `pagehide`, on `visibilitychange`, and whenever AR
+  starts or exits.
+* The header pill shows the real state — it only says **Saved locally** after the
+  IndexedDB transaction has committed.
+
+### Backup / restore
+
+`Local storage` panel → **Export all (ZIP)** / **Export selected** / **Import backup**.
+The ZIP contains `irvora-ar-studio-backup.json`, `files/<id>/<filename>` and
+`thumbnails/<id>.txt`. The import validates the manifest, never overwrites an existing
+model (colliding ids are re-imported under a new id) and reports what it skipped.
+ZIP is read/written by `src/services/storage/zip.ts` — no third-party dependency.
+
+### AR exit lifecycle
+
+`ARManager` owns an explicit machine:
+
+```
+IDLE → STARTING → ACTIVE → EXITING → RESTORING_3D → IDLE
+```
+
+* The tick button, “Exit AR”, a React unmount and a browser-initiated `session.end()`
+  all funnel into one idempotent `end()` that shares a single teardown promise, so a
+  double tap cannot tear down twice (the old blank-screen bug).
+* `onEnd` is emitted exactly once per session; `setAcceptingInput(false)` freezes
+  gestures the moment exit starts.
+* AR clones are detached with `disposeClone()`; **shared** geometry/materials/textures
+  belong to the model asset and are only released when the model is deleted. Disposing
+  them from a clone is what used to make models vanish after AR.
+* After exiting, `sceneManager.recover()` re-sizes, re-renders and verifies the canvas
+  before the transition completes; a lost WebGL context raises a banner with
+  “Retry viewer”, and a React error boundary offers the same recovery instead of a
+  blank screen.
+
+### Test matrix (what is actually covered)
+
+`npm test` (32 tests) — storage layer under `fake-indexeddb`:
+
+| Area | Test |
+| --- | --- |
+| DB init / schema | implicit in every repository test (6 object stores) |
+| Save + retrieve | manifest + original binary round-trip |
+| Companion files | MTL / PNG / USDZ stored with roles |
+| Metadata + transforms | configuration row persisted and reloaded |
+| Multiple models | ordering + all ids restorable |
+| Deletion | every row for the model removed, others untouched |
+| Duplication | independent binaries; deleting the source keeps the copy |
+| Migration / corruption | manifest without bytes is dropped by `verifyAndRepairLibrary` |
+| Quota failure | `QuotaExceededError` surfaced as `StorageError.kind = 'quota'` |
+| ZIP | CRC32 vector, store round-trip, reject non-backup ZIPs |
+| Backup | export → import remaps colliding ids instead of overwriting |
+| AR lifecycle | `end()` idempotent (repeated + concurrent), `onEnd` once, EXITING→IDLE |
+
+End-to-end in a real Chromium browser (Playwright, scripted):
+
+* **A/E** import → reload → model and its exact transform/unit/realScale return
+* **B** two models → reload → both return, plus a duplicate persists as a third
+* **C/D** AR → place → tick → 3D, repeated **4×** — one placement per round, canvas
+  healthy each time, exactly one canvas after exit, model count unchanged, no errors
+* **G** delete all → reload → still empty
+* **Backup** export (2.88 MB ZIP, validated with Python’s `zipfile`) → delete all →
+  import → reload → model restored
+* **AR→3D sync** scale 1.331× in camera AR → “copy size” → 3D record updated → survives reload
+* **H** simulated `NotSupportedError` from `requestSession` → error + hint shown,
+  fallbacks still offered, closing returns to a healthy viewer with the model intact
+
+### Honest limits of local storage
+
+* IndexedDB is **per browser, per profile, per origin**. It does not sync between
+  devices and is not encrypted; anyone with the device/profile can read it.
+* Data can still be evicted: low disk space, “clear browsing data”, private/incognito
+  windows (which usually block or wipe IndexedDB), and Safari’s eviction of data for
+  sites that have not been used for ~7 days. `navigator.storage.persist()` is
+  requested on boot, but it is a request — Safari/Firefox may decline, and the badge
+  tells you which state you actually got.
+* Quota varies wildly (Chrome typically ~60 % of free disk, Safari much less). The
+  app writes in transactions, surfaces `QuotaExceededError` as “Storage full” and
+  leaves existing models untouched.
+* Large uploads are capped at 120 MB per batch for mobile memory reasons.
+
 ## 0.1 AR engines (why it works on Android **and** iOS)
 
 `View in AR` now opens an engine chooser instead of guessing:

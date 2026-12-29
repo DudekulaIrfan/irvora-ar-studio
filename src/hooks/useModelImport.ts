@@ -5,6 +5,8 @@ import { describeLoadError, formatOfFile, loadModelFromFiles, loadModelFromUrl }
 import type { SampleModelDefinition } from '../services/sampleModels'
 import { effectiveSize, metersPerUnit } from '../utils/units'
 import { sceneManager } from '../three/SceneManager'
+import { persistModel, persistThumbnail } from '../services/persistence'
+import { acquireUrl, registerAsset } from '../services/storage/assetRepository'
 
 const MAX_FILE_BYTES = 120 * 1024 * 1024
 const MAIN_FILE = /\.(glb|gltf|obj|stl|ply|fbx|usdz)$/i
@@ -33,7 +35,10 @@ export function useModelImport() {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           const thumb = sceneManager.setThumbnail(id)
-          if (thumb) updateModel(id, { thumbnail: thumb })
+          if (thumb) {
+            updateModel(id, { thumbnail: thumb })
+            void persistThumbnail(id, thumb)
+          }
         })
       })
     },
@@ -67,7 +72,6 @@ export function useModelImport() {
           const asset = await loadModelFromFiles(modelFiles.length ? modelFiles : bundle, (p) =>
             setLoading({ label: `${label}${p.stage}`, ratio: p.ratio }),
           )
-          if (usdz && !asset.usdzUrl) asset.usdzUrl = URL.createObjectURL(usdz)
 
           const format = formatOfFile(primary.name) ?? 'GLB'
           const bundleSize = modelFiles.reduce((sum, f) => sum + f.size, 0) || primary.size
@@ -78,6 +82,23 @@ export function useModelImport() {
             unit: 'm',
             asset,
           })
+          registerAsset(record.id, asset)
+          if (usdz) {
+            asset.usdzUrl = acquireUrl(record.id, 'usdz', usdz)
+          }
+
+          // Save the ORIGINAL bytes before telling the user the upload worked.
+          setLoading({ label: `${label}Saving locally…`, ratio: 0.85 })
+          const companions = modelFiles.filter((f) => f !== primary)
+          const saved = await persistModel(record, { primary, companions, usdz: usdz ?? null })
+          if (!saved) {
+            toast({
+              kind: 'warn',
+              title: 'Saved to this session only',
+              description: 'The model could not be written to local storage (quota or private mode). It works now, but will be gone after a reload.',
+            })
+          }
+
           setLoading({ label: `${label}Framing model…`, ratio: 0.95 })
           sceneManager.frameAll()
           captureThumbnail(record.id)
@@ -120,7 +141,7 @@ export function useModelImport() {
       busyRef.current = true
       setLoading({ label: `Downloading ${sample.name}…`, ratio: 0.1 })
       try {
-        const { asset, size } = await loadModelFromUrl(sample.url, {
+        const { asset, size, file } = await loadModelFromUrl(sample.url, {
           usdzUrl: sample.usdzUrl,
           onProgress: (p) => setLoading({ label: p.stage, ratio: Math.max(0.2, p.ratio) }),
         })
@@ -134,9 +155,18 @@ export function useModelImport() {
           asset,
           realScale,
         })
+        registerAsset(record.id, asset)
+        setLoading({ label: `Saving ${sample.name} locally…`, ratio: 0.9 })
+        const saved = await persistModel(record, { primary: file, companions: [], usdz: null })
         sceneManager.frameAll()
         captureThumbnail(record.id)
-        toast({ kind: 'success', title: `${sample.name} ready`, description: 'Calibrated to a realistic real-world size — check the Info panel.' })
+        toast({
+          kind: 'success',
+          title: `${sample.name} ready`,
+          description: saved
+            ? 'Calibrated to a realistic real-world size and saved on this device — it will be here after a reload.'
+            : 'Calibrated to a realistic real-world size. Local saving failed, so it will not survive a reload.',
+        })
       } catch (error) {
         const { title, hint } = describeLoadError(error)
         console.error('[AR Studio] Sample import failed:', error)

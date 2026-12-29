@@ -16,6 +16,7 @@ interface UIState {
   diagnosticsOpen: boolean
   compatibilityOpen: boolean
   arFallbackOpen: boolean
+  storageOpen: boolean
   panel: 'transform' | 'scene' | 'info'
   mobileSheet: 'library' | 'tools' | null
   hideTutorial: boolean
@@ -33,6 +34,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   diagnosticsOpen: false,
   compatibilityOpen: false,
   arFallbackOpen: false,
+  storageOpen: false,
   panel: 'transform',
   mobileSheet: null,
   hideTutorial: typeof localStorage !== 'undefined' && localStorage.getItem('arstudio:hideTutorial') === '1',

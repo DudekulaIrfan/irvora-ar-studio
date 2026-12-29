@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Activity, Box, CircleHelp, Layers, Settings2, Terminal } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
+import { StorageBadge } from '../StoragePanel/StoragePanel'
 import { getDeviceInfo } from '../../services/arService'
 import type { DeviceInfo } from '../../utils/device'
 import { Badge, cx } from '../ui'
@@ -62,6 +63,7 @@ export function TopNav() {
       </nav>
 
       <div className="ml-auto flex items-center gap-1.5">
+        <StorageBadge />
         <button type="button" onClick={() => set({ compatibilityOpen: true })} className="hidden sm:block" title="Device compatibility">
           <Badge tone={device?.nativeAR ? 'good' : device?.isAndroid || device?.isIOS ? 'warn' : 'neutral'}>
             <Activity size={9} />
