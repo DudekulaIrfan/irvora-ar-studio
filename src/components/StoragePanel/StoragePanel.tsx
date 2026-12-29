@@ -41,10 +41,12 @@ export function StorageBadge() {
       onClick={() => set({ storageOpen: true })}
       title="Local model storage"
       aria-label="Open local storage"
-      className={cx('chip gap-1', tone)}
+      className={cx('chip shrink-0 gap-1 !px-2 sm:!px-2.5', tone)}
     >
       {status === 'saving' || status === 'restoring' ? <Loader2 size={10} className="animate-spin" /> : status === 'saved' ? <CheckCircle2 size={10} /> : <Database size={10} />}
-      <span className="text-[10px] font-semibold">{label}</span>
+      {/* Icon-only under 640px so the header stays a single row on phones. */}
+      <span className="hidden text-[10px] font-semibold sm:inline">{label}</span>
+      <span className="sr-only">{label}</span>
     </button>
   )
 }

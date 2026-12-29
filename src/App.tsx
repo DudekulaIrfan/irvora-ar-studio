@@ -26,6 +26,7 @@ import { useModelStore } from './store/modelStore'
 import { useModelImport } from './hooks/useModelImport'
 import { getDeviceInfo } from './services/arService'
 import { useARStore } from './store/arStore'
+import { useStorageStore } from './store/storageStore'
 import { arManager } from './three/ARManager'
 import { sceneManager } from './three/SceneManager'
 
@@ -73,7 +74,7 @@ export default function App() {
     ;(window as unknown as Record<string, unknown>).__arStudio = {
       arManager,
       sceneManager,
-      stores: { useModelStore, useViewerStore, useUIStore, useARStore },
+      stores: { useModelStore, useViewerStore, useUIStore, useARStore, useStorageStore },
       setMode: (mode: '3d' | 'ar') => useViewerStore.getState().setMode(mode),
     }
   }, [])
