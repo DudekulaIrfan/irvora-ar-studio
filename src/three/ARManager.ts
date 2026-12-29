@@ -4,6 +4,8 @@ import { appliedScale } from '../utils/units'
 import { cloneModel, disposeObject } from '../utils/modelDimensions'
 
 export type ARInteractionMode = 'move' | 'rotate' | 'scale'
+/** Which engine is driving the AR view. */
+export type AREngine = 'webxr' | 'camera'
 export type ARMode = 'scan' | 'edit'
 
 export interface ARTransformState {
@@ -24,6 +26,8 @@ export interface ARStatus {
   /** 'scan' = waiting for a tap to place, 'edit' = a model is placed and editable */
   mode?: ARMode
   transform?: ARTransformState | null
+  /** engine currently rendering */
+  engine?: AREngine
 }
 
 export interface ARManagerCallbacks {
@@ -54,9 +58,31 @@ export interface ARSessionOptions {
   records: ModelRecord[]
   activeRecordId: string | null
   callbacks: ARManagerCallbacks
+  /**
+   * A session promise created *inside* the tap handler by
+   * `requestImmersiveSession()`. Passing it through keeps Chrome's transient
+   * user activation intact — awaiting anything before `requestSession()` is the
+   * classic reason "View in AR" silently fails on Android.
+   */
+  pendingSession?: Promise<XRSession>
+}
+
+export interface CameraSessionOptions {
+  canvas: HTMLCanvasElement
+  overlayRoot: HTMLElement
+  /** element that receives the <video> layer (usually the AR overlay root) */
+  videoHost: HTMLElement
+  records: ModelRecord[]
+  activeRecordId: string | null
+  callbacks: ARManagerCallbacks
 }
 
 const MAX_PLACEMENTS = 12
+/** Assumed phone height for the camera engine's estimated floor (metres). */
+const CAMERA_EYE_HEIGHT = 1.45
+/** Slight downward tilt so the estimated floor is on screen. */
+const CAMERA_PITCH = -0.34
+const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 const UP = new THREE.Vector3(0, 1, 0)
 const SMALL_ID = () => Math.random().toString(36).slice(2, 9)
 
@@ -74,6 +100,29 @@ function blobShadowTexture(): THREE.Texture {
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
+}
+
+/** Turns a WebXR rejection into a message + actionable hint we can show. */
+function describeXRError(error: unknown): Error {
+  const err = error as Error & { technical?: string }
+  const name = err?.name ?? ''
+  const hint =
+    name === 'NotSupportedError'
+      ? 'This device/browser reports no ARCore-backed immersive-ar support. Install/update “Google Play Services for AR”, open the page in Chrome (not an in-app browser), or use Scene Viewer / the camera engine.'
+      : name === 'NotAllowedError'
+        ? 'The AR session was blocked. Chrome requires a real tap on the button (no programmatic start), camera permission, and a page that is not inside an iframe.'
+        : name === 'SecurityError'
+          ? 'AR needs a secure context — load the page over HTTPS (Vercel already does).'
+          : name === 'InvalidStateError'
+            ? 'An AR session is already running. Close it and try again.'
+            : undefined
+  const message =
+    name === 'NotSupportedError'
+      ? 'This device cannot start an in-page AR session.'
+      : name === 'NotAllowedError'
+        ? 'AR start was blocked by the browser or camera permission.'
+        : err?.message || 'Failed to start the immersive AR session.'
+  return Object.assign(new Error(message), { hint, technical: `${name}: ${err?.message ?? String(error)}` })
 }
 
 /**
@@ -116,6 +165,16 @@ export class ARManager {
   private ignoredPointers = new Set<number>()
   private blobTex?: THREE.Texture
   private running = false
+  /** 'webxr' = real immersive session, 'camera' = camera passthrough without tracking */
+  private engine: AREngine = 'webxr'
+  /** true while the camera-passthrough engine is active (no XR session) */
+  private cameraMode = false
+  private videoEl?: HTMLVideoElement
+  private stream?: MediaStream
+  /** last aim point on the estimated floor (screen NDC), camera engine only */
+  private aimNdc = new THREE.Vector2(0, -0.05)
+  private hasAim = false
+  private hitTestTimer?: number
   private hasDomOverlay = false
   private pointers = new Map<number, { x: number; y: number }>()
   private gesture: {
@@ -155,53 +214,69 @@ export class ARManager {
     return this.placements.length
   }
 
-  async start(options: ARSessionOptions): Promise<void> {
-    const { canvas, overlayRoot, records, activeRecordId, callbacks } = options
-    this.canvas = canvas
-    this.overlayRoot = overlayRoot
-    this.records = records
-    this.activeRecordId = activeRecordId
-    this.callbacks = callbacks
+  get currentEngine(): AREngine {
+    return this.engine
+  }
 
+  /** True when this browser exposes WebXR at all (synchronous feature probe). */
+  static supportsWebXR(): boolean {
+    return typeof navigator !== 'undefined' && Boolean(navigator.xr?.requestSession)
+  }
+
+  /**
+   * Requests the immersive-ar session synchronously — call this directly from a
+   * click/tap handler. Chrome consumes transient user activation, so any `await`
+   * before this call can make the request fail with NotAllowedError.
+   */
+  requestImmersiveSession(overlayRoot: HTMLElement): Promise<XRSession> {
     const xr = navigator.xr
-    if (!xr) throw new Error('navigator.xr is not available in this browser.')
+    if (!xr?.requestSession) {
+      return Promise.reject(
+        Object.assign(new Error('This browser has no WebXR support.'), {
+          hint: 'WebXR AR needs Chrome (or a Chromium browser with ARCore) on Android. On iPhone/iPad use AR Quick Look, or the camera engine.',
+        }),
+      )
+    }
 
-    // ---- session -----------------------------------------------------------
-    const withOverlay: XRSessionInit = {
+    const rich: XRSessionInit = {
       requiredFeatures: ['hit-test'],
       optionalFeatures: ['local-floor', 'anchors', 'dom-overlay', 'light-estimation'],
       domOverlay: { root: overlayRoot },
     }
 
-    let session: XRSession
-    try {
-      session = await xr.requestSession('immersive-ar', withOverlay)
-      this.hasDomOverlay = Boolean(session.domOverlayState)
-    } catch (firstError) {
-      // Retry without the DOM overlay (some browsers reject it) before giving up.
-      console.warn('[AR Studio] immersive-ar request failed, retrying without dom-overlay:', firstError)
-      try {
-        session = await xr.requestSession('immersive-ar', {
-          requiredFeatures: ['hit-test'],
-          optionalFeatures: ['local-floor', 'anchors'],
-        })
-        this.hasDomOverlay = false
-      } catch (secondError) {
-        const err = secondError as Error
-        const notSupported = err?.name === 'NotSupportedError'
-        const hint = notSupported
-          ? 'This device/browser does not expose WebXR hit-testing, so in-page AR cannot start. Use Android Chrome on an ARCore-supported phone, or the Scene Viewer / Quick Look fallback.'
-          : err?.name === 'SecurityError'
-            ? 'The AR session needs a secure (HTTPS) context and camera permission.'
-            : err?.name === 'NotAllowedError'
-              ? 'Camera / AR permission was denied. Allow camera access and try again.'
-              : undefined
-        const message = notSupported
-          ? 'In-page AR is not supported on this device or browser.'
-          : err?.message || 'Failed to start the immersive AR session.'
-        throw Object.assign(new Error(message), { hint, technical: err?.message })
-      }
-    }
+    const attempt = (init: XRSessionInit, withDomOverlay: boolean) =>
+      xr.requestSession('immersive-ar', init).then((session) => {
+        this.hasDomOverlay = withDomOverlay && Boolean(session.domOverlayState)
+        return session
+      })
+
+    // Most capable → least capable. Only the *first* call needs activation; the
+    // retries reuse the same promise chain on the (already granted) permission.
+    return attempt(rich, true).catch((firstError) => {
+      console.warn('[AR Studio] immersive-ar rejected with dom-overlay, retrying minimal:', firstError)
+      return attempt({ requiredFeatures: ['hit-test'], optionalFeatures: ['local-floor', 'anchors'] }, false).catch(
+        (secondError) => {
+          console.warn('[AR Studio] immersive-ar minimal request failed too:', secondError)
+          throw describeXRError(secondError)
+        },
+      )
+    })
+  }
+
+  async start(options: ARSessionOptions): Promise<void> {
+    const { canvas, overlayRoot, records, activeRecordId, callbacks, pendingSession } = options
+    this.canvas = canvas
+    this.overlayRoot = overlayRoot
+    this.records = records
+    this.activeRecordId = activeRecordId
+    this.callbacks = callbacks
+    this.engine = 'webxr'
+    this.cameraMode = false
+
+    // ---- session -----------------------------------------------------------
+    // `pendingSession` was created inside the tap handler; without it we still
+    // fall back to requesting here (works, but needs a fresh user gesture).
+    const session = await (pendingSession ?? this.requestImmersiveSession(overlayRoot))
 
     this.session = session
 
@@ -227,8 +302,14 @@ export class ARManager {
     const refSpaceType = session.enabledFeatures?.includes('local-floor') ? 'local-floor' : 'local'
     renderer.xr.setReferenceSpaceType(refSpaceType as XRReferenceSpaceType)
 
-    this.refSpace = await session.requestReferenceSpace(refSpaceType as XRReferenceSpaceType)
-    this.viewerSpace = await session.requestReferenceSpace('viewer')
+    // Reference space negotiation: some devices reject `local-floor`, and a few
+    // reject `viewer` when hit-testing is unavailable. Never let this hang the UI.
+    this.refSpace = await this.requestAnyReferenceSpace(session, [refSpaceType, 'local', 'viewer'])
+    try {
+      this.viewerSpace = await session.requestReferenceSpace('viewer')
+    } catch (err) {
+      console.warn('[AR Studio] viewer space unavailable — hit-testing will be skipped:', err)
+    }
     await renderer.xr.setSession(session)
 
     // ---- scene -------------------------------------------------------------
@@ -243,6 +324,180 @@ export class ARManager {
 
     renderer.setAnimationLoop(this.onFrame)
     this.callbacks.onStatus?.({ phase: 'scanning', hint: 'Slowly move your phone to scan the floor or a flat surface.' })
+  }
+
+  private async requestAnyReferenceSpace(session: XRSession, types: string[]): Promise<XRReferenceSpace | null> {
+    for (const type of types) {
+      try {
+        return await session.requestReferenceSpace(type as XRReferenceSpaceType)
+      } catch (err) {
+        console.warn(`[AR Studio] reference space "${type}" unavailable:`, err)
+      }
+    }
+    return null
+  }
+
+  // ------------------------------------------------------- camera engine
+  //
+  // Camera passthrough with MANUAL placement. This is intentionally NOT called
+  // "AR": there is no hit-testing, no anchoring and no surface understanding —
+  // the floor is an estimate (1.45 m below the phone, facing forward) and the
+  // user positions the model by hand. It exists so iPhone/Safari, in-app
+  // browsers and Android phones without ARCore still get a live 3D-in-camera
+  // view instead of a dead end. The UI labels it explicitly.
+
+  async startCamera(options: CameraSessionOptions): Promise<void> {
+    const { canvas, overlayRoot, videoHost, records, activeRecordId, callbacks } = options
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw Object.assign(new Error('This browser cannot open the camera.'), {
+        hint: 'getUserMedia is unavailable. The camera engine needs HTTPS (Vercel) and a browser that allows camera access — not an in-app webview.',
+      })
+    }
+
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      })
+    } catch (error) {
+      const err = error as Error
+      throw Object.assign(new Error('Camera access was blocked.'), {
+        hint:
+          err?.name === 'NotAllowedError'
+            ? 'Allow camera permission for this site, then tap “Camera mode” again.'
+            : err?.name === 'NotFoundError'
+              ? 'No camera was found on this device.'
+              : 'Only one app can use the camera at a time — close other camera apps and retry.',
+        technical: `${err?.name}: ${err?.message}`,
+      })
+    }
+
+    this.canvas = canvas
+    this.overlayRoot = overlayRoot
+    this.records = records
+    this.activeRecordId = activeRecordId
+    this.callbacks = callbacks
+    this.engine = 'camera'
+    this.cameraMode = true
+    this.stream = stream
+
+    // ---- video layer (behind the transparent WebGL canvas) -----------------
+    const video = document.createElement('video')
+    video.className = 'ar-camera-video'
+    video.setAttribute('playsinline', 'true')
+    video.setAttribute('muted', 'true')
+    video.autoplay = true
+    video.muted = true
+    video.srcObject = stream
+    Object.assign(video.style, {
+      position: 'absolute',
+      inset: '0',
+      width: '100%',
+      height: '100%',
+      objectFit: 'cover',
+      zIndex: '0',
+      background: '#000',
+    } as CSSStyleDeclaration)
+    videoHost.appendChild(video)
+    this.videoEl = video
+    try {
+      await video.play()
+    } catch (err) {
+      console.warn('[AR Studio] camera preview autoplay blocked:', err)
+    }
+
+    // ---- renderer ----------------------------------------------------------
+    canvas.width = Math.max(2, Math.floor(window.innerWidth))
+    canvas.height = Math.max(2, Math.floor(window.innerHeight))
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' })
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setSize(window.innerWidth, window.innerHeight, false)
+    renderer.setClearColor(0x000000, 0)
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.05
+    this.renderer = renderer
+
+    // Phone held at ~1.45 m, tilted slightly down so the estimated floor is visible.
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.02, 60)
+    this.camera.position.set(0, CAMERA_EYE_HEIGHT, 0)
+    this.camera.rotation.set(CAMERA_PITCH, 0, 0)
+
+    this.buildScene()
+    this.attachDomListeners(overlayRoot)
+    this.running = true
+    this.placementArmed = true
+    this.emitAim()
+
+    renderer.setAnimationLoop(this.onCameraFrame)
+    this.updateAim()
+    this.callbacks.onStatus?.({
+      engine: 'camera',
+      phase: 'placing',
+      hit: this.hasAim,
+      mode: 'scan',
+      hint: 'Camera mode — no surface tracking. Tap the screen to drop the model on the estimated floor, then drag to position it.',
+    })
+  }
+
+  /** Projects the current aim (screen centre or last touch) onto the estimated floor. */
+  private updateAim() {
+    if (this.reticle) this.reticle.visible = false
+    const canvas = this.canvas
+    // The renderer normally refreshes the camera matrix; the aim ray needs it
+    // *now* (the first tap can happen before the first frame).
+    this.camera.updateMatrixWorld(true)
+    if (!canvas) return
+    const rect = canvas.getBoundingClientRect()
+    const x = rect.left + ((this.aimNdc.x + 1) / 2) * rect.width
+    const y = rect.top + ((1 - (this.aimNdc.y + 1) / 2)) * rect.height
+    const raycaster = this.rayFrom(x, y)
+    const plane = FLOOR_PLANE.clone()
+    const point = new THREE.Vector3()
+    if (!raycaster.ray.intersectPlane(plane, point)) {
+      this.hasAim = false
+      return
+    }
+    const distance = point.distanceTo(this.camera.position)
+    if (distance < 0.25 || distance > 9) {
+      this.hasAim = false
+      return
+    }
+    this.hasAim = true
+    this.hitPosition.copy(point)
+    this.hitQuaternion.identity()
+    if (this.reticle) {
+      this.reticle.position.copy(point)
+      this.reticle.rotation.set(0, 0, 0)
+      this.reticle.matrixAutoUpdate = true
+      this.reticle.visible = this.placementArmed
+    }
+  }
+
+  private emitAim() {
+    this.updateAim()
+    this.callbacks.onStatus?.({ engine: 'camera', hit: this.hasAim && this.placementArmed })
+  }
+
+  private onCameraFrame = () => {
+    const renderer = this.renderer
+    if (!renderer || !this.cameraMode) return
+    if (this.placementArmed) {
+      const before = this.hasAim
+      this.updateAim()
+      if (before !== this.hasAim) {
+        this.callbacks.onStatus?.({
+          engine: 'camera',
+          hit: this.hasAim,
+          hint: this.hasAim
+            ? 'Tap the screen once to drop the model on the estimated floor.'
+            : 'Aim lower — point the phone at the floor to place the model.',
+        })
+      }
+    } else if (this.reticle) this.reticle.visible = false
+    for (const mixer of this.mixers) mixer.update(1 / 60)
+    renderer.render(this.scene, this.camera)
   }
 
   private buildScene() {
@@ -374,7 +629,8 @@ export class ARManager {
   placeAtReticle(): boolean {
     const record = this.record
     const reticle = this.reticle
-    if (!record || !this.lastHit || !reticle || !reticle.visible) return false
+    const hasSurface = this.cameraMode ? this.hasAim : Boolean(this.lastHit)
+    if (!record || !hasSurface || !reticle || !reticle.visible) return false
     // Exactly one model per tap: debounce duplicate pointer/select events.
     const now = Date.now()
     if (now - this.lastPlacedAt < 350) return false
@@ -502,7 +758,7 @@ export class ARManager {
     return {
       scale: placement.object.scale.x / (placement.baseScale || 1),
       yaw: (((placement.anchorSpace ? placement.userYaw : placement.object.rotation.y) * 180) / Math.PI + 360) % 360,
-      height: placement.object.position.y - (placement.anchorSpace ? placement.anchorPosition.y : 0),
+      height: Math.max(0, Number((placement.object.position.y - placement.anchorPosition.y).toFixed(3))),
     }
   }
 
@@ -614,7 +870,7 @@ export class ARManager {
     if (!placement) return
     placement.userOffset.set(0, 0, 0)
     placement.userYaw = 0
-    placement.object.position.copy(placement.anchorSpace ? placement.anchorPosition : placement.object.position)
+    placement.object.position.copy(placement.anchorPosition)
     if (placement.anchorSpace) placement.object.quaternion.copy(placement.anchorQuaternion)
     else placement.object.rotation.set(0, 0, 0)
     placement.object.scale.setScalar(placement.baseScale)
@@ -741,6 +997,18 @@ export class ARManager {
     if (this.ignoredPointers.has(event.pointerId)) return
     if (!this.pointers.has(event.pointerId)) return
     this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+
+    if (this.cameraMode) {
+      const rect = this.canvas?.getBoundingClientRect()
+      if (rect) {
+        this.aimNdc.set(
+          ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          -((event.clientY - rect.top) / rect.height) * 2 + 1,
+        )
+        if (this.placementArmed) this.updateAim()
+      }
+    }
+
     const placement = this.placements.find((p) => p.id === this.selectedPlacement)
     if (!placement) return
 
@@ -822,9 +1090,21 @@ export class ARManager {
     }
 
     // …otherwise place exactly one model, and only when placement is armed.
-    if (this.placementArmed && this.reticle?.visible) {
-      this.placeAtReticle()
-      return
+    if (this.placementArmed) {
+      if (this.cameraMode) {
+        const rect = this.canvas?.getBoundingClientRect()
+        if (rect) {
+          this.aimNdc.set(
+            ((event.clientX - rect.left) / rect.width) * 2 - 1,
+            -((event.clientY - rect.top) / rect.height) * 2 + 1,
+          )
+        }
+        this.updateAim()
+      }
+      if (this.reticle?.visible) {
+        this.placeAtReticle()
+        return
+      }
     }
 
     this.callbacks.onStatus?.({
@@ -845,6 +1125,11 @@ export class ARManager {
   }
 
   async end(): Promise<void> {
+    if (this.cameraMode) {
+      this.cleanup()
+      this.callbacks.onEnd?.()
+      return
+    }
     // No live session (start failed or already ended) — just restore the viewer.
     if (!this.session) {
       if (this.running) this.cleanup()
@@ -863,6 +1148,21 @@ export class ARManager {
   private cleanup() {
     this.running = false
     this.renderer?.setAnimationLoop(null)
+    if (this.hitTestTimer) {
+      window.clearTimeout(this.hitTestTimer)
+      this.hitTestTimer = undefined
+    }
+    // Camera engine teardown — release the hardware so the next start works.
+    this.stream?.getTracks().forEach((track) => track.stop())
+    this.stream = undefined
+    if (this.videoEl) {
+      this.videoEl.srcObject = null
+      this.videoEl.remove()
+      this.videoEl = undefined
+    }
+    this.cameraMode = false
+    this.hasAim = false
+    this.aimNdc.set(0, -0.05)
     if (this.overlayRoot) this.detachDomListeners(this.overlayRoot)
     this.session?.removeEventListener('end', this.onSessionEnd)
     this.session?.removeEventListener('select', this.onXRSelect)
@@ -905,6 +1205,7 @@ export class ARManager {
 
   get debugInfo() {
     return {
+      engine: this.engine,
       running: this.running,
       placements: this.placements.length,
       domOverlay: this.hasDomOverlay,

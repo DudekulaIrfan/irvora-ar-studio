@@ -3,7 +3,7 @@ import { useModelStore } from '../store/modelStore'
 import { useARStore } from '../store/arStore'
 import { useUIStore } from '../store/uiStore'
 import { useViewerStore } from '../store/viewerStore'
-import { buildSceneViewerIntent, evaluateARSupport } from '../services/arService'
+import { buildSceneViewerIntent, getDeviceInfo } from '../services/arService'
 import { isPublicUrl } from '../utils/device'
 import { arManager } from '../three/ARManager'
 
@@ -15,41 +15,24 @@ import { arManager } from '../three/ARManager'
  */
 export function useARSession() {
   const toast = useUIStore((s) => s.toast)
-  const setArState = useARStore((s) => s.patch)
-  const setPhase = useARStore((s) => s.setPhase)
 
+  /**
+   * Opens the AR layer. Deliberately does *no* awaiting before switching mode:
+   * the AR layer's pre-flight screen is what requests the XR session, inside a
+   * real tap. Awaiting capability probes here used to burn Chrome's transient
+   * user activation, which is why "View in AR" failed silently on Android.
+   */
   const requestAR = useCallback(async () => {
     const active = useModelStore.getState().models.find((m) => m.id === useModelStore.getState().activeId)
     if (!active) {
       useUIStore.getState().set({ compatibilityOpen: true })
       return
     }
-
-    setPhase('checking')
-    const report = await evaluateARSupport(active)
-    setArState({ device: report.device, supportReason: report.reason })
-
-    if (report.canUseNativeAR) {
-      // ARViewer mounts the XR canvas + overlay, then starts the session itself.
-      useARStore.getState().patch({ error: null, hint: null })
-      useViewerStore.getState().setMode('ar')
-      return
-    }
-
-    if (report.canUseSceneViewer || report.canUseQuickLook) {
-      useUIStore.getState().set({ arFallbackOpen: true })
-      return
-    }
-
-    // Nothing native is possible — explain why, honestly.
-    setPhase('idle')
-    useUIStore.getState().set({ compatibilityOpen: true })
-    toast({
-      kind: 'warn',
-      title: 'AR is not available on this device',
-      description: report.reason,
-    })
-  }, [setArState, setPhase, toast])
+    useARStore.getState().patch({ error: null, hint: null, supportReason: null })
+    useViewerStore.getState().setMode('ar')
+    // Probe in the background only to keep the button label honest.
+    getDeviceInfo().then((device) => useARStore.getState().patch({ device }))
+  }, [])
 
   const exitAR = useCallback(async () => {
     if (arManager.isRunning) await arManager.end()

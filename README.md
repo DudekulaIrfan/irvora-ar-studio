@@ -283,6 +283,37 @@ Android (WebXR) and iOS (Quick Look) walkthroughs.
 Tunnel back-ups (only alive while the dev sandbox runs): `https://printed-footwear-heavily-surfaces.trycloudflare.com`
 and `https://irvora-ar-studios-ar.loca.lt` (password `136.86.178.250`).
 
+## 0.1 AR engines (why it works on Android **and** iOS)
+
+`View in AR` now opens an engine chooser instead of guessing:
+
+| Engine | Where it works | Tracking | Notes |
+| --- | --- | --- | --- |
+| **In-page AR (best)** | Android Chrome/Edge with ARCore | real WebXR `hit-test` + anchors | True surface detection, model stays anchored while you walk. |
+| **Camera mode (works everywhere)** | any browser with `getUserMedia` — iOS Safari/Chrome, in-app browsers, Android without ARCore, desktop webcam | **none** — manual placement on an estimated floor (~1.45 m below the phone) | Clearly labelled “no surface tracking”. Drag to aim, tap once to place, then Move/Rotate/Scale. |
+| **Google Scene Viewer** | Android | ARCore, via the Google app | Needs a hosted GLB (samples have one); local `blob:` uploads cannot be handed off. |
+| **AR Quick Look** | iOS Safari | ARKit | Needs a USDZ; the Astronaut sample ships one. |
+
+### Why "View in AR" used to do nothing on Android
+
+`XRSession.requestSession('immersive-ar')` is only allowed inside a *transient user
+activation*. The old flow awaited capability probes (`isSessionSupported`, WebGL
+detection) between the tap and the request, so Chrome often rejected it — silently,
+because the rejection was swallowed into a generic message. Now:
+
+* `ARManager.requestImmersiveSession()` is called **synchronously inside the tap
+  handler** (`ARViewer.startWebXR`), and the resulting promise is passed to
+  `arManager.start({ pendingSession })`.
+* The request degrades gracefully: `['hit-test','dom-overlay','local-floor','anchors','light-estimation']`
+  → `['hit-test','dom-overlay']` → `['hit-test']`.
+* Reference spaces are negotiated (`local-floor` → `local` → `viewer`), so a device
+  that rejects one does not kill the session.
+* Failures are translated (`NotSupportedError`, `NotAllowedError`, `SecurityError`,
+  `InvalidStateError`) into a message **plus** an actionable hint **plus** the raw
+  browser error, shown on the chooser screen — no dead buttons, no infinite spinner.
+* In-app browsers (WhatsApp, Instagram, Facebook, TikTok, LINE, Google app) are
+  detected up front and the screen tells you to open Chrome/Safari instead.
+
 ## 11. Live demo (temporary tunnels)
 
 Two public HTTPS instances are running from this workspace for on-device testing:
