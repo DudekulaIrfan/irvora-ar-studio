@@ -192,8 +192,11 @@ export async function restoreLibrary(onProgress?: (progress: RestoreProgress) =>
   useModelStore.getState().replaceModels(models, models[models.length - 1]?.id ?? null)
 
   setStatus({
-    status: 'idle',
+    // Keep a positive "Saved locally" pill when the library came back, so the
+    // header always answers "is my work on disk?" after a reload.
+    status: restored > 0 && !failed.length ? 'saved' : 'idle',
     progress: null,
+    lastSavedAt: restored > 0 ? Date.now() : null,
     restoredCount: restored,
     message: failed.length ? `Restored ${restored}, ${failed.length} failed` : `Restored ${restored} saved model${restored === 1 ? '' : 's'}`,
   })
