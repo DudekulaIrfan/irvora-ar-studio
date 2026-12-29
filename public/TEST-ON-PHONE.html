@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AR Studio — open on your phone</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100dvh; padding: 28px 18px 48px;
+    background: radial-gradient(1100px 620px at 50% -12%, #12233a 0%, #070a10 58%, #05070a 100%);
+    color: #e8eef7; font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
+  .dot { width: 34px; height: 34px; border-radius: 11px; background: linear-gradient(140deg, #3b82f6, #14e0a0);
+         display: grid; place-items: center; font-weight: 800; color: #04121a; font-size: 15px; }
+  .brand b { font-size: 17px; letter-spacing: -0.01em; }
+  .badge { margin-left: auto; font: 600 10px/1 ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase;
+           color: #6ee7b7; border: 1px solid rgba(110,231,183,.35); background: rgba(110,231,183,.08);
+           padding: 6px 9px; border-radius: 999px; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.02em; }
+  p.lede { color: #93a3b8; margin: 0 0 22px; font-size: 14px; }
+  .card { background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 20px; margin-bottom: 16px; }
+  .qrrow { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+  .qrbox { width: 190px; height: 190px; background: #fff; border-radius: 14px; padding: 10px; flex: 0 0 auto; }
+  .qrbox svg { display: block; width: 100%; height: 100%; }
+  .urlbox { flex: 1 1 240px; min-width: 220px; }
+  .url { font: 600 14px/1.4 ui-monospace, monospace; color: #7dd3fc; word-break: break-all; text-decoration: none;
+         border-bottom: 1px dashed rgba(125,211,252,.45); }
+  .secure { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 12px; color: #6ee7b7;
+            background: rgba(20,224,160,.08); border: 1px solid rgba(20,224,160,.25); border-radius: 999px; padding: 5px 10px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: #7f8ea3; margin: 0 0 12px; }
+  ol { margin: 0; padding-left: 20px; }
+  ol li { margin-bottom: 9px; }
+  ol li b { color: #fff; }
+  .muted { color: #8494a9; font-size: 13px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+  @media (min-width: 700px) { .grid { grid-template-columns: 1fr 1fr; } }
+  .warn { border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.06); }
+  .warn h2 { color: #fbbf24; }
+  .backup { font-size: 13px; color: #8494a9; }
+  .backup a { color: #93c5fd; }
+  code { background: rgba(255,255,255,.07); padding: 1px 2px; border-radius: 4px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div class="dot">AR</div>
+    <b>AR Studio</b>
+    <span class="badge">live on Vercel</span>
+  </div>
+
+  <h1>Open AR Studio on your phone</h1>
+  <p class="lede">Point your camera at the QR code, or tap the link. HTTPS is automatic, so the camera and WebXR work with no extra setup.</p>
+
+  <div class="card">
+    <div class="qrrow">
+      <div class="qrbox"><svg width="100%" height="100%" version="1.1" viewBox="0 0 43.4 43.4" xmlns="http://www.w3.org/2000/svg"><path d="M1.4,1.4H2.8V2.8H1.4zM2.8,1.4H4.2V2.8H2.8zM4.2,1.4H5.6V2.8H4.2zM5.6,1.4H7V2.8H5.6zM7,1.4H8.4V2.8H7zM8.4,1.4H9.8V2.8H8.4zM9.8,1.4H11.2V2.8H9.8zM15.4,1.4H16.8V2.8H15.4zM16.8,1.4H18.2V2.8H16.8zM19.6,1.4H21V2.8H19.6zM21,1.4H22.4V2.8H21zM22.4,1.4H23.8V2.8H22.4zM26.6,1.4H28V2.8H26.6zM32.2,1.4H33.6V2.8H32.2zM33.6,1.4H35V2.8H33.6zM35,1.4H36.4V2.8H35zM36.4,1.4H37.8V2.8H36.4zM37.8,1.4H39.2V2.8H37.8zM39.2,1.4H40.6V2.8H39.2zM40.6,1.4H42V2.8H40.6zM1.4,2.8H2.8V4.2H1.4zM9.8,2.8H11.2V4.2H9.8zM12.6,2.8H14V4.2H12.6zM15.4,2.8H16.8V4.2H15.4zM16.8,2.8H18.2V4.2H16.8zM18.2,2.8H19.6V4.2H18.2zM22.4,2.8H23.8V4.2H22.4zM26.6,2.8H28V4.2H26.6zM32.2,2.8H33.6V4.2H32.2zM40.6,2.8H42V4.2H40.6zM1.4,4.2H2.8V5.6H1.4zM4.2,4.2H5.6V5.6H4.2zM5.6,4.2H7V5.6H5.6zM7,4.2H8.4V5.6H7zM9.8,4.2H11.2V5.6H9.8zM12.6,4.2H14V5.6H12.6zM15.4,4.2H16.8V5.6H15.4zM18.2,4.2H19.6V5.6H18.2zM21,4.2H22.4V5.6H21zM23.8,4.2H25.2V5.6H23.8zM29.4,4.2H30.8V5.6H29.4zM32.2,4.2H33.6V5.6H32.2zM35,4.2H36.4V5.6H35zM36.4,4.2H37.8V5.6H36.4zM37.8,4.2H39.2V5.6H37.8zM40.6,4.2H42V5.6H40.6zM1.4,5.6H2.8V7H1.4zM4.2,5.6H5.6V7H4.2zM5.6,5.6H7V7H5.6zM7,5.6H8.4V7H7zM9.8,5.6H11.2V7H9.8zM12.6,5.6H14V7H12.6zM21,5.6H22.4V7H21zM22.4,5.6H23.8V7H22.4zM23.8,5.6H25.2V7H23.8zM25.2,5.6H26.6V7H25.2zM29.4,5.6H30.8V7H29.4zM32.2,5.6H33.6V7H32.2zM35,5.6H36.4V7H35zM36.4,5.6H37.8V7H36.4zM37.8,5.6H39.2V7H37.8zM40.6,5.6H42V7H40.6zM1.4,7H2.8V8.4H1.4zM4.2,7H5.6V8.4H4.2zM5.6,7H7V8.4H5.6zM7,7H8.4V8.4H7zM9.8,7H11.2V8.4H9.8zM14,7H15.4V8.4H14zM15.4,7H16.8V8.4H15.4zM18.2,7H19.6V8.4H18.2zM19.6,7H21V8.4H19.6zM21,7H22.4V8.4H21zM22.4,7H23.8V8.4H22.4zM25.2,7H26.6V8.4H25.2zM26.6,7H28V8.4H26.6zM28,7H29.4V8.4H28zM29.4,7H30.8V8.4H29.4zM32.2,7H33.6V8.4H32.2zM35,7H36.4V8.4H35zM36.4,7H37.8V8.4H36.4zM37.8,7H39.2V8.4H37.8zM40.6,7H42V8.4H40.6zM1.4,8.4H2.8V9.8H1.4zM9.8,8.4H11.2V9.8H9.8zM16.8,8.4H18.2V9.8H16.8zM18.2,8.4H19.6V9.8H18.2zM19.6,8.4H21V9.8H19.6zM21,8.4H22.4V9.8H21zM25.2,8.4H26.6V9.8H25.2zM29.4,8.4H30.8V9.8H29.4zM32.2,8.4H33.6V9.8H32.2zM40.6,8.4H42V9.8H40.6zM1.4,9.8H2.8V11.2H1.4zM2.8,9.8H4.2V11.2H2.8zM4.2,9.8H5.6V11.2H4.2zM5.6,9.8H7V11.2H5.6zM7,9.8H8.4V11.2H7zM8.4,9.8H9.8V11.2H8.4zM9.8,9.8H11.2V11.2H9.8zM12.6,9.8H14V11.2H12.6zM15.4,9.8H16.8V11.2H15.4zM18.2,9.8H19.6V11.2H18.2zM21,9.8H22.4V11.2H21zM23.8,9.8H25.2V11.2H23.8zM26.6,9.8H28V11.2H26.6zM29.4,9.8H30.8V11.2H29.4zM32.2,9.8H33.6V11.2H32.2zM33.6,9.8H35V11.2H33.6zM35,9.8H36.4V11.2H35zM36.4,9.8H37.8V11.2H36.4zM37.8,9.8H39.2V11.2H37.8zM39.2,9.8H40.6V11.2H39.2zM40.6,9.8H42V11.2H40.6zM12.6,11.2H14V12.6H12.6zM16.8,11.2H18.2V12.6H16.8zM19.6,11.2H21V12.6H19.6zM29.4,11.2H30.8V12.6H29.4zM1.4,12.6H2.8V14H1.4zM9.8,12.6H11.2V14H9.8zM12.6,12.6H14V14H12.6zM15.4,12.6H16.8V14H15.4zM18.2,12.6H19.6V14H18.2zM21,12.6H22.4V14H21zM22.4,12.6H23.8V14H22.4zM23.8,12.6H25.2V14H23.8zM25.2,12.6H26.6V14H25.2zM26.6,12.6H28V14H26.6zM29.4,12.6H30.8V14H29.4zM30.8,12.6H32.2V14H30.8zM32.2,12.6H33.6V14H32.2zM36.4,12.6H37.8V14H36.4zM37.8,12.6H39.2V14H37.8zM39.2,12.6H40.6V14H39.2zM4.2,14H5.6V15.4H4.2zM5.6,14H7V15.4H5.6zM7,14H8.4V15.4H7zM12.6,14H14V15.4H12.6zM18.2,14H19.6V15.4H18.2zM21,14H22.4V15.4H21zM22.4,14H23.8V15.4H22.4zM25.2,14H26.6V15.4H25.2zM26.6,14H28V15.4H26.6zM28,14H29.4V15.4H28zM30.8,14H32.2V15.4H30.8zM33.6,14H35V15.4H33.6zM35,14H36.4V15.4H35zM37.8,14H39.2V15.4H37.8zM39.2,14H40.6V15.4H39.2zM1.4,15.4H2.8V16.8H1.4zM2.8,15.4H4.2V16.8H2.8zM4.2,15.4H5.6V16.8H4.2zM5.6,15.4H7V16.8H5.6zM9.8,15.4H11.2V16.8H9.8zM11.2,15.4H12.6V16.8H11.2zM15.4,15.4H16.8V16.8H15.4zM18.2,15.4H19.6V16.8H18.2zM22.4,15.4H23.8V16.8H22.4zM25.2,15.4H26.6V16.8H25.2zM30.8,15.4H32.2V16.8H30.8zM33.6,15.4H35V16.8H33.6zM7,16.8H8.4V18.2H7zM12.6,16.8H14V18.2H12.6zM16.8,16.8H18.2V18.2H16.8zM21,16.8H22.4V18.2H21zM26.6,16.8H28V18.2H26.6zM29.4,16.8H30.8V18.2H29.4zM32.2,16.8H33.6V18.2H32.2zM33.6,16.8H35V18.2H33.6zM36.4,16.8H37.8V18.2H36.4zM2.8,18.2H4.2V19.6H2.8zM4.2,18.2H5.6V19.6H4.2zM7,18.2H8.4V19.6H7zM8.4,18.2H9.8V19.6H8.4zM9.8,18.2H11.2V19.6H9.8zM11.2,18.2H12.6V19.6H11.2zM14,18.2H15.4V19.6H14zM15.4,18.2H16.8V19.6H15.4zM16.8,18.2H18.2V19.6H16.8zM19.6,18.2H21V19.6H19.6zM21,18.2H22.4V19.6H21zM22.4,18.2H23.8V19.6H22.4zM28,18.2H29.4V19.6H28zM32.2,18.2H33.6V19.6H32.2zM33.6,18.2H35V19.6H33.6zM40.6,18.2H42V19.6H40.6zM2.8,19.6H4.2V21H2.8zM4.2,19.6H5.6V21H4.2zM8.4,19.6H9.8V21H8.4zM11.2,19.6H12.6V21H11.2zM12.6,19.6H14V21H12.6zM19.6,19.6H21V21H19.6zM21,19.6H22.4V21H21zM22.4,19.6H23.8V21H22.4zM23.8,19.6H25.2V21H23.8zM28,19.6H29.4V21H28zM29.4,19.6H30.8V21H29.4zM32.2,19.6H33.6V21H32.2zM33.6,19.6H35V21H33.6zM35,19.6H36.4V21H35zM39.2,19.6H40.6V21H39.2zM40.6,19.6H42V21H40.6zM4.2,21H5.6V22.4H4.2zM7,21H8.4V22.4H7zM8.4,21H9.8V22.4H8.4zM9.8,21H11.2V22.4H9.8zM12.6,21H14V22.4H12.6zM15.4,21H16.8V22.4H15.4zM16.8,21H18.2V22.4H16.8zM18.2,21H19.6V22.4H18.2zM19.6,21H21V22.4H19.6zM21,21H22.4V22.4H21zM22.4,21H23.8V22.4H22.4zM23.8,21H25.2V22.4H23.8zM25.2,21H26.6V22.4H25.2zM29.4,21H30.8V22.4H29.4zM30.8,21H32.2V22.4H30.8zM36.4,21H37.8V22.4H36.4zM37.8,21H39.2V22.4H37.8zM4.2,22.4H5.6V23.8H4.2zM5.6,22.4H7V23.8H5.6zM7,22.4H8.4V23.8H7zM11.2,22.4H12.6V23.8H11.2zM19.6,22.4H21V23.8H19.6zM21,22.4H22.4V23.8H21zM23.8,22.4H25.2V23.8H23.8zM26.6,22.4H28V23.8H26.6zM28,22.4H29.4V23.8H28zM29.4,22.4H30.8V23.8H29.4zM30.8,22.4H32.2V23.8H30.8zM32.2,22.4H33.6V23.8H32.2zM33.6,22.4H35V23.8H33.6zM35,22.4H36.4V23.8H35zM37.8,22.4H39.2V23.8H37.8zM40.6,22.4H42V23.8H40.6zM2.8,23.8H4.2V25.2H2.8zM9.8,23.8H11.2V25.2H9.8zM11.2,23.8H12.6V25.2H11.2zM14,23.8H15.4V25.2H14zM15.4,23.8H16.8V25.2H15.4zM21,23.8H22.4V25.2H21zM22.4,23.8H23.8V25.2H22.4zM25.2,23.8H26.6V25.2H25.2zM29.4,23.8H30.8V25.2H29.4zM30.8,23.8H32.2V25.2H30.8zM33.6,23.8H35V25.2H33.6zM36.4,23.8H37.8V25.2H36.4zM37.8,23.8H39.2V25.2H37.8zM1.4,25.2H2.8V26.6H1.4zM4.2,25.2H5.6V26.6H4.2zM5.6,25.2H7V26.6H5.6zM12.6,25.2H14V26.6H12.6zM15.4,25.2H16.8V26.6H15.4zM16.8,25.2H18.2V26.6H16.8zM22.4,25.2H23.8V26.6H22.4zM23.8,25.2H25.2V26.6H23.8zM26.6,25.2H28V26.6H26.6zM28,25.2H29.4V26.6H28zM29.4,25.2H30.8V26.6H29.4zM32.2,25.2H33.6V26.6H32.2zM33.6,25.2H35V26.6H33.6zM35,25.2H36.4V26.6H35zM37.8,25.2H39.2V26.6H37.8zM39.2,25.2H40.6V26.6H39.2zM40.6,25.2H42V26.6H40.6zM1.4,26.6H2.8V28H1.4zM2.8,26.6H4.2V28H2.8zM4.2,26.6H5.6V28H4.2zM8.4,26.6H9.8V28H8.4zM9.8,26.6H11.2V28H9.8zM14,26.6H15.4V28H14zM15.4,26.6H16.8V28H15.4zM18.2,26.6H19.6V28H18.2zM19.6,26.6H21V28H19.6zM21,26.6H22.4V28H21zM22.4,26.6H23.8V28H22.4zM23.8,26.6H25.2V28H23.8zM25.2,26.6H26.6V28H25.2zM28,26.6H29.4V28H28zM33.6,26.6H35V28H33.6zM36.4,26.6H37.8V28H36.4zM40.6,26.6H42V28H40.6zM1.4,28H2.8V29.4H1.4zM4.2,28H5.6V29.4H4.2zM5.6,28H7V29.4H5.6zM7,28H8.4V29.4H7zM11.2,28H12.6V29.4H11.2zM12.6,28H14V29.4H12.6zM18.2,28H19.6V29.4H18.2zM21,28H22.4V29.4H21zM22.4,28H23.8V29.4H22.4zM23.8,28H25.2V29.4H23.8zM29.4,28H30.8V29.4H29.4zM30.8,28H32.2V29.4H30.8zM35,28H36.4V29.4H35zM1.4,29.4H2.8V30.8H1.4zM4.2,29.4H5.6V30.8H4.2zM5.6,29.4H7V30.8H5.6zM8.4,29.4H9.8V30.8H8.4zM9.8,29.4H11.2V30.8H9.8zM11.2,29.4H12.6V30.8H11.2zM15.4,29.4H16.8V30.8H15.4zM25.2,29.4H26.6V30.8H25.2zM28,29.4H29.4V30.8H28zM29.4,29.4H30.8V30.8H29.4zM30.8,29.4H32.2V30.8H30.8zM32.2,29.4H33.6V30.8H32.2zM33.6,29.4H35V30.8H33.6zM35,29.4H36.4V30.8H35zM37.8,29.4H39.2V30.8H37.8zM39.2,29.4H40.6V30.8H39.2zM40.6,29.4H42V30.8H40.6zM12.6,30.8H14V32.2H12.6zM14,30.8H15.4V32.2H14zM16.8,30.8H18.2V32.2H16.8zM18.2,30.8H19.6V32.2H18.2zM19.6,30.8H21V32.2H19.6zM22.4,30.8H23.8V32.2H22.4zM23.8,30.8H25.2V32.2H23.8zM29.4,30.8H30.8V32.2H29.4zM35,30.8H36.4V32.2H35zM36.4,30.8H37.8V32.2H36.4zM1.4,32.2H2.8V33.6H1.4zM2.8,32.2H4.2V33.6H2.8zM4.2,32.2H5.6V33.6H4.2zM5.6,32.2H7V33.6H5.6zM7,32.2H8.4V33.6H7zM8.4,32.2H9.8V33.6H8.4zM9.8,32.2H11.2V33.6H9.8zM14,32.2H15.4V33.6H14zM15.4,32.2H16.8V33.6H15.4zM16.8,32.2H18.2V33.6H16.8zM18.2,32.2H19.6V33.6H18.2zM19.6,32.2H21V33.6H19.6zM21,32.2H22.4V33.6H21zM22.4,32.2H23.8V33.6H22.4zM25.2,32.2H26.6V33.6H25.2zM26.6,32.2H28V33.6H26.6zM28,32.2H29.4V33.6H28zM29.4,32.2H30.8V33.6H29.4zM32.2,32.2H33.6V33.6H32.2zM35,32.2H36.4V33.6H35zM36.4,32.2H37.8V33.6H36.4zM37.8,32.2H39.2V33.6H37.8zM1.4,33.6H2.8V35H1.4zM9.8,33.6H11.2V35H9.8zM19.6,33.6H21V35H19.6zM23.8,33.6H25.2V35H23.8zM26.6,33.6H28V35H26.6zM29.4,33.6H30.8V35H29.4zM35,33.6H36.4V35H35zM39.2,33.6H40.6V35H39.2zM40.6,33.6H42V35H40.6zM1.4,35H2.8V36.4H1.4zM4.2,35H5.6V36.4H4.2zM5.6,35H7V36.4H5.6zM7,35H8.4V36.4H7zM9.8,35H11.2V36.4H9.8zM15.4,35H16.8V36.4H15.4zM16.8,35H18.2V36.4H16.8zM19.6,35H21V36.4H19.6zM23.8,35H25.2V36.4H23.8zM28,35H29.4V36.4H28zM29.4,35H30.8V36.4H29.4zM30.8,35H32.2V36.4H30.8zM32.2,35H33.6V36.4H32.2zM33.6,35H35V36.4H33.6zM35,35H36.4V36.4H35zM36.4,35H37.8V36.4H36.4zM39.2,35H40.6V36.4H39.2zM40.6,35H42V36.4H40.6zM1.4,36.4H2.8V37.8H1.4zM4.2,36.4H5.6V37.8H4.2zM5.6,36.4H7V37.8H5.6zM7,36.4H8.4V37.8H7zM9.8,36.4H11.2V37.8H9.8zM18.2,36.4H19.6V37.8H18.2zM22.4,36.4H23.8V37.8H22.4zM23.8,36.4H25.2V37.8H23.8zM26.6,36.4H28V37.8H26.6zM29.4,36.4H30.8V37.8H29.4zM30.8,36.4H32.2V37.8H30.8zM33.6,36.4H35V37.8H33.6zM36.4,36.4H37.8V37.8H36.4zM37.8,36.4H39.2V37.8H37.8zM40.6,36.4H42V37.8H40.6zM1.4,37.8H2.8V39.2H1.4zM4.2,37.8H5.6V39.2H4.2zM5.6,37.8H7V39.2H5.6zM7,37.8H8.4V39.2H7zM9.8,37.8H11.2V39.2H9.8zM14,37.8H15.4V39.2H14zM19.6,37.8H21V39.2H19.6zM21,37.8H22.4V39.2H21zM22.4,37.8H23.8V39.2H22.4zM23.8,37.8H25.2V39.2H23.8zM25.2,37.8H26.6V39.2H25.2zM26.6,37.8H28V39.2H26.6zM30.8,37.8H32.2V39.2H30.8zM32.2,37.8H33.6V39.2H32.2zM33.6,37.8H35V39.2H33.6zM35,37.8H36.4V39.2H35zM36.4,37.8H37.8V39.2H36.4zM37.8,37.8H39.2V39.2H37.8zM39.2,37.8H40.6V39.2H39.2zM1.4,39.2H2.8V40.6H1.4zM9.8,39.2H11.2V40.6H9.8zM14,39.2H15.4V40.6H14zM15.4,39.2H16.8V40.6H15.4zM19.6,39.2H21V40.6H19.6zM21,39.2H22.4V40.6H21zM28,39.2H29.4V40.6H28zM32.2,39.2H33.6V40.6H32.2zM33.6,39.2H35V40.6H33.6zM35,39.2H36.4V40.6H35zM36.4,39.2H37.8V40.6H36.4zM37.8,39.2H39.2V40.6H37.8zM40.6,39.2H42V40.6H40.6zM1.4,40.6H2.8V42H1.4zM2.8,40.6H4.2V42H2.8zM4.2,40.6H5.6V42H4.2zM5.6,40.6H7V42H5.6zM7,40.6H8.4V42H7zM8.4,40.6H9.8V42H8.4zM9.8,40.6H11.2V42H9.8zM12.6,40.6H14V42H12.6zM14,40.6H15.4V42H14zM15.4,40.6H16.8V42H15.4zM22.4,40.6H23.8V42H22.4zM25.2,40.6H26.6V42H25.2zM28,40.6H29.4V42H28zM37.8,40.6H39.2V42H37.8z" fill="#000000" fill-opacity="1" fill-rule="nonzero" stroke="none"/></svg></div>
+      <div class="urlbox">
+        <a class="url" href="https://irvora-ar-studio.vercel.app">https://irvora-ar-studio.vercel.app</a>
+        <div class="secure">HTTPS · no password, no interstitial</div>
+        <p class="muted" style="margin:14px 0 0">Only one object appears per tap on the floor — after placement the panel switches to Move / Rotate / Scale.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Android — real WebXR AR</h2>
+      <ol>
+        <li>Open the link in <b>Chrome</b> (not an in-app browser — WhatsApp/Instagram viewers block WebXR).</li>
+        <li>Tap a sample model (e.g. <b>Astronaut</b>) in the library.</li>
+        <li>Tap <b>View in AR</b>, allow camera access.</li>
+        <li>Move the phone slowly until the ring finds the floor: <b>“Surface found — tap the ground once”</b>.</li>
+        <li>Tap the floor <b>once</b> → one model appears and the panel flips to editing.</li>
+        <li><b>Move</b> = drag on the floor / D-pad / height slider. <b>Rotate</b> = slider, ±15°, 90°. <b>Scale</b> = slider, −/1:1/+. Pinch = scale, twist = rotate.</li>
+        <li><b>Add another</b> arms placement again (max 12); <b>Delete</b> removes the selected model; <b>Exit AR</b> returns to the 3D viewer.</li>
+      </ol>
+      <p class="muted">Requires ARCore. Check <code>chrome://ar</code> if “View in AR” reports unsupported.</p>
+    </div>
+
+    <div class="card">
+      <h2>iPhone / iPad — Quick Look</h2>
+      <ol>
+        <li>Open the link in <b>Safari</b>.</li>
+        <li>Pick a model, tap <b>View in AR</b>.</li>
+        <li>iOS hands off to <b>AR Quick Look</b> (USDZ) — pinch/spread to scale, one finger to move, two fingers to rotate.</li>
+        <li>Tap <b>Done</b> to come back.</li>
+      </ol>
+      <p class="muted">Safari has no WebXR, so on-device hit-testing and the in-app edit panel are Android-only. Uploaded models use in-browser blob URLs and cannot be handed to Quick Look — use the bundled samples on iOS.</p>
+    </div>
+  </div>
+
+  <div class="card warn">
+    <h2>Honest limits</h2>
+    <ol>
+      <li>Real hit-testing, anchoring and the edit panel have <b>not</b> been executed on a physical ARCore/iOS device in this environment — the flow is verified in a UI-preview harness and in the 3D viewer, not by a robot finger on real floor.</li>
+      <li>The Vercel deployment serves the same commit as the workspace build (asset hash <code>index-Cy7zHHZ0.js</code>).</li>
+      <li>Models stay in your browser tab; nothing is uploaded anywhere.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>Backup links (only while the dev sandbox is alive)</h2>
+    <p class="backup" style="margin:0">
+      Cloudflare tunnel: <a href="https://printed-footwear-heavily-surfaces.trycloudflare.com">printed-footwear-heavily-surfaces.trycloudflare.com</a><br />
+      Localtunnel: <a href="https://irvora-ar-studios-ar.loca.lt">irvora-ar-studios-ar.loca.lt</a> — password <code>136.86.178.250</code>
+    </p>
+  </div>
+</div>
+</body>
+</html>
