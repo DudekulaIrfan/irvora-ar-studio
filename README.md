@@ -274,6 +274,15 @@ from the `three` package (`public/draco`). Replace them with your own assets for
 
 ---
 
+## 0. Live deployment
+
+**https://irvora-ar-studio.vercel.app** — production build on Vercel (HTTPS, no interstitial).
+Open `/TEST-ON-PHONE.html` on that domain for a phone-ready QR landing page with the
+Android (WebXR) and iOS (Quick Look) walkthroughs.
+
+Tunnel back-ups (only alive while the dev sandbox runs): `https://printed-footwear-heavily-surfaces.trycloudflare.com`
+and `https://irvora-ar-studios-ar.loca.lt` (password `136.86.178.250`).
+
 ## 11. Live demo (temporary tunnels)
 
 Two public HTTPS instances are running from this workspace for on-device testing:
